@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VIP Privilege Cashback</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #0f172a; color: #fff; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; padding: 16px; text-align: center; }
+  .card { background: #1e293b; padding: 32px 24px; border-radius: 18px; max-width: 380px; width: 100%; border: 1px solid #334155; box-shadow: 0 20px 40px rgba(0,0,0,0.4); }
+  .tag { background: rgba(234,179,8,0.15); color: #facc15; border: 1px solid rgba(234,179,8,0.3); padding: 6px 14px; border-radius: 50px; font-size: 13px; font-weight: 600; display: inline-block; margin-bottom: 16px; }
+  .tag.green { background: rgba(16,185,129,0.15); color: #10b981; border-color: rgba(16,185,129,0.3); }
+  h1 { font-size: 22px; margin: 0 0 8px 0; }
+  p { color: #94a3b8; font-size: 14px; margin: 0 0 20px 0; line-height: 1.5; }
+  .qr-box { background: #fff; padding: 14px; border-radius: 12px; display: inline-block; margin-bottom: 18px; }
+  .qr-box img { display: block; width: 200px; height: 200px; }
+  .amt { font-size: 54px; font-weight: 800; color: #10b981; margin: 8px 0 18px 0; }
+  .receipt { background: #0f172a; padding: 16px; border-radius: 12px; border: 1px solid #334155; font-size: 14px; line-height: 1.6; text-align: left; }
+  .row { display: flex; justify-content: space-between; font-size: 13px; padding-top: 8px; margin-top: 8px; border-top: 1px solid #1e293b; color: #94a3b8; }
+  .toast { background: rgba(16,185,129,0.15); border: 1px solid #10b981; color: #34d399; padding: 10px; border-radius: 8px; font-size: 13px; font-weight: 600; margin-bottom: 16px; }
+</style>
+</head>
+<body>
+
+<div class="card" id="app"></div>
+
+<script>
+const params = new URLSearchParams(window.location.search);
+const d = params.get('d'), s = params.get('s'), t = params.get('t');
+const app = document.getElementById('app');
+const ntfy = 'https:' + '//' + 'ntfy.sh' + '/';
+const qrBase = 'https:' + '//' + 'quickchart.io' + '/qr?size=220&text=';
+
+if (d && s && t) {
+  const amt = parseInt(atob(d), 10);
+  if (isNaN(amt) || amt < 11 || amt > 101 || localStorage.getItem('u_' + t)) {
+    app.innerHTML = '<div class="tag">EXPIRED QR</div><h1>QR कोड अमान्य है</h1><p>यह QR कोड पहले ही स्कैन किया जा चुका है। कृपया नया QR स्कैन करें।</p>';
+  } else {
+    localStorage.setItem('u_' + t, '1');
+    fetch(ntfy + s, { method: 'POST', body: JSON.stringify({ t: t, a: amt }) }).catch(() => {});
+    const time = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+    app.innerHTML = '<div class="tag green">✓ CASHBACK CREDITED</div><h1>बधाई हो!</h1><p>आपको शॉपिंग पर इंस्टेंट कैशबैक प्राप्त हुआ है</p><div class="amt">₹' + amt + '</div><div class="receipt"><b>Cashback Received:</b> ₹' + amt + ' का कैशबैक आपके VIP रिवॉर्ड में सफलतापूर्वक दर्ज हो गया है।<div class="row"><span>Ref: #VIP' + t.slice(-5) + '</span><span>Time: ' + time + '</span></div></div>';
+  }
+} else {
+  let sid = localStorage.getItem('vip_sid');
+  if (!sid) { sid = 'vip' + Math.random().toString(36).slice(2, 9); localStorage.setItem('vip_sid', sid); }
+  let activeT = '';
+
+  function loadQR(lastAmt) {
+    const amt = Math.floor(Math.random() * 91) + 11; // 11 to 101
+    activeT = Date.now().toString();
+    const base = window.location.href.split('?')[0];
+    const url = base + '?d=' + btoa(String(amt)) + '&s=' + sid + '&t=' + activeT;
+    const alertBox = lastAmt ? '<div class="toast">✓ पिछला स्कैन सफल (₹' + lastAmt + ') — नया QR तैयार</div>' : '';
+    app.innerHTML = alertBox + '<div class="tag">₹10 से ₹5,000 तक का कैशबैक पाएं</div><h1>RK Privilege Cashback</h1><p>कैशबैक प्राप्त करने के लिए QR कोड स्कैन करें</p><div class="qr-box"><img src="' + qrBase + encodeURIComponent(url) + '" alt="QR"></div><p style="color:#10b981;font-size:13px;margin:0;">● Ready to Scan</p>';
+  }
+
+  loadQR(null);
+  const es = new EventSource(ntfy + sid + '/sse');
+  es.onmessage = (e) => {
+    try {
+      const p = JSON.parse(JSON.parse(e.data).message);
+      if (p.t === activeT) setTimeout(() => loadQR(p.a), 500);
+    } catch (err) {}
+  };
+}
+</script>
+</body>
+</html>
